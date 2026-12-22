@@ -633,6 +633,7 @@ async function logoPDF(){   // logo.png en la misma carpeta del repositorio (opc
 async function pdfConstancia(){
   let j;try{j=await api({action:'constancia',dni:perActual,desde:q('cDesde').value,hasta:q('cHasta').value})}catch(e){mostrarToast(e.message,'err');return}
   if(!j.lineas.length)return mostrarToast('No hay entregas para esa razón social en el período','err');
+  const sinFirma=Object.values(j.firmasErr||{});if(sinFirma.length)mostrarToast(`${sinFirma.length} firma(s) no se pudieron leer de Drive: ${sinFirma[0]}`,'err');
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
   const W=doc.internal.pageSize.getWidth();const E=j.empresa,P=j.persona;
   const logo=await logoPDF();
@@ -663,6 +664,7 @@ async function pdfConstancia(){
     didDrawCell:d=>{
       if(d.section!=='body'||d.column.index!==7)return;const l=j.lineas[(+d.row.raw[0])-1];if(!l)return;
       if(l.origen==='APP'&&j.firmas[l.firma]){try{firmaEnCelda(doc,j.firmas[l.firma],d.cell)}catch(e){}}
+      else if(l.origen==='APP'){doc.setFontSize(6);doc.setTextColor(192,0,0);doc.text(doc.splitTextToSize('Firma registrada en el sistema (no se pudo leer de Drive)\n'+l.lote,d.cell.width-3),d.cell.x+1.5,d.cell.y+4);doc.setTextColor(0)}
       else{doc.setFontSize(6);doc.setTextColor(110);doc.text('Firmado en Wiiprot\n'+l.id,d.cell.x+1.5,d.cell.y+5);doc.setTextColor(0)}
     }});
   const n=doc.internal.getNumberOfPages();
