@@ -249,8 +249,9 @@ input.edit{border:2px solid var(--B)}
       <div><label>Tipo</label><select id="selTipo" onchange="cascada('manual')"></select></div>
       <div><label>Marca</label><select id="selMarca" onchange="cascada('marca')"></select></div>
     </div>
-    <label>Modelo / talle</label><select id="selModelo"></select>
-    <label>o por código</label><input id="inCod" inputmode="numeric" placeholder="Ej: 1213411026">
+    <label>Modelo / talle</label><select id="selModelo" onchange="verTalle()"></select>
+    <label>o por código</label><input id="inCod" inputmode="numeric" placeholder="Ej: 1213411026" oninput="verTalle()">
+    <div id="bxTalle" style="display:none"><label>Talle entregado <span style="color:var(--R)">*</span></label><input id="inTalle" autocomplete="off" placeholder="Ej: 42, L, XL" style="text-transform:uppercase"><div class="ayuda">Este artículo es general (sin talle en el catálogo): indicá el talle que se entrega.</div></div>
     <div class="row">
       <div><label>Cantidad</label><input id="inCant" type="number" min="1" value="1"></div>
       <div><label>Motivo</label><select id="selMot"></select></div>
@@ -365,6 +366,12 @@ function pillEstado(e){return {'EN REGLA':'<span class="pill g">EN REGLA</span>'
 // Artículo con talle (ropa y calzado): N° 42, TALLE, S/M/L/XL/2XL…, 38-40
 const RX_TALLE=/N° ?\d{2}\b|\bTALLE\b|\b(XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL)\b(?!-)|\b\d{2}[-/]\d{2}\b/i;
 const conTalle=c=>RX_TALLE.test(c.modelo||'');
+/** Talle leído del modelo: "N° 42" → 42, "TALLE XL" → XL, "38-40" → 38-40. */
+function talleDe(m){m=String(m||'').toUpperCase();let r=m.match(/N° ?(\d{2})\b/)||m.match(/\bTALLE ([A-Z0-9]+)/)||m.match(/\b(XXS|XS|XXXL|XXL|XL|[2-5]XL|S|M|L)\b(?!-)/);return r?r[1]:''}
+const TIPOS_CON_TALLE=['BOTAS','BOTINES','ZAPATILLAS','CAMISA','PANTALON','CAMPERA','MAMELUCO','REMERA'];
+const pideTalle=c=>!!c&&TIPOS_CON_TALLE.includes(c.tipo)&&!talleDe(c.modelo);   // artículo general: el talle se informa al entregar
+const codTxt=c=>String(c||'');
+const eppConTalle=(tipo,modelo)=>{const t=talleDe(modelo);return esc(tipo)+(t?` <b>T.${esc(t)}</b>`:'')};
 /** Firma → PNG recortado al trazo (sin bordes blancos), manteniendo su proporción real. */
 function firmaRecortada(c){
   const w=c.width,h=c.height,px=c.getContext('2d').getImageData(0,0,w,h).data;
@@ -384,6 +391,15 @@ function firmaEnCelda(doc,img,cell){
   doc.addImage(img,'PNG',cell.x+(cell.width-w)/2,cell.y+(cell.height-h)/2,w,h);
 }
 
+/** Artículo por código tipeado o modelo elegido de la lista (cada modelo se identifica por su ID de Wiiprot).
+ *  El código interno es general (no es por talle): si el código tipeado corresponde a varios modelos, se elige de la lista. */
+function artPorCodigo(tipeado,elegido,silencioso){
+  if(!tipeado)return D.catalogo.find(x=>x.id===elegido);
+  const v=D.catalogo.filter(x=>x.codigo===tipeado);
+  if(v.length===1)return v[0];
+  if(v.length>1){if(silencioso)return null;mostrarToast(`El código ${tipeado} corresponde a ${v.length} modelos (${[...new Set(v.map(x=>x.marca))].join(', ')}): elegí el modelo de la lista`,'err');return false}
+  return null;
+}
 // ===================== INICIO =====================
 async function cargar(){
   let local=null;try{local=JSON.parse(localStorage.getItem('eppInit2')||'null')}catch(e){}
@@ -496,8 +512,8 @@ function cascada(n){
   const t=q('selTipo').value;const okClave=c=>!filtroClave||new RegExp(filtroClave,'i').test(c.modelo);
   if(n==='tipo'||n==='manual')q('selMarca').innerHTML='<option value="">—</option>'+uniq(cat.filter(c=>c.tipo===t&&okClave(c)).map(c=>c.marca)).map(m=>`<option>${esc(m)}</option>`).join('');
   const m=q('selMarca').value;
-  q('selModelo').innerHTML='<option value="">—</option>'+cat.filter(c=>c.tipo===t&&okClave(c)&&(!m||c.marca===m)).sort((a,b)=>a.modelo.localeCompare(b.modelo)).map(c=>`<option value="${c.codigo}">${esc(c.modelo)}</option>`).join('');
-  infoPrevio();
+  q('selModelo').innerHTML='<option value="">—</option>'+cat.filter(c=>c.tipo===t&&okClave(c)&&(!m||c.marca===m)).sort((a,b)=>a.modelo.localeCompare(b.modelo)).map(c=>`<option value="${c.id}">${esc(c.modelo)}</option>`).join('');
+  infoPrevio();if(q('bxTalle'))verTalle();
 }
 function infoPrevio(){
   const t=q('selTipo').value;if(!trabData||!t){q('prevInfo').textContent='';return}
@@ -505,21 +521,23 @@ function infoPrevio(){
   const p=trabData.entregas.find(e=>e.tipo===t);
   q('prevInfo').textContent=p?`Entrega previa de ${t}: ${fmt(p.fecha)} — ${p.modelo} (${p.motivo})`:`Sin entrega previa de ${t}`;
 }
+function verTalle(){const c=artPorCodigo(q('inCod').value.trim(),q('selModelo').value,true);q('bxTalle').style.display=pideTalle(c)?'':'none'}
 function limpiarSelector(){   // deja el selector en blanco para el próximo elemento
-  q('selTipo').value='';cascada('manual');q('inCod').value='';q('inObs').value='';q('inCant').value=1;q('selMot').value='';q('prevInfo').textContent='';
+  q('selTipo').value='';cascada('manual');q('inCod').value='';q('inTalle').value='';q('bxTalle').style.display='none';q('inObs').value='';q('inCant').value=1;q('selMot').value='';q('prevInfo').textContent='';
 }
 function agregarItem(){
-  const cod=q('inCod').value.trim()||q('selModelo').value;
-  const c=D.catalogo.find(x=>x.codigo===cod);
+  const c=artPorCodigo(q('inCod').value.trim(),q('selModelo').value);if(c===false)return;
   if(!c){mostrarToast('Elegí un modelo o un código válido','err');return}
   const cant=parseInt(q('inCant').value,10)||0;if(cant<1){mostrarToast('Cantidad inválida','err');return}
   if(!q('selMot').value){mostrarToast('Elegí el motivo de la entrega','err');return}
-  items.push({codigo:c.codigo,tipo:c.tipo,marca:c.marca,modelo:c.modelo,cantidad:cant,motivo:q('selMot').value,obs:q('inObs').value.trim()});
+  const talle=pideTalle(c)?q('inTalle').value.trim().toUpperCase():'';
+  if(pideTalle(c)&&!talle){q('bxTalle').style.display='';q('inTalle').focus();mostrarToast('Indicá el talle entregado','err');return}
+  items.push({id:c.id,codigo:c.codigo,tipo:c.tipo,marca:c.marca,modelo:c.modelo+(talle?' · TALLE '+talle:''),talle,cantidad:cant,motivo:q('selMot').value,obs:q('inObs').value.trim()});
   limpiarSelector();renderItems();mostrarToast('Agregado: '+c.tipo);
 }
 function quitarItem(i){items.splice(i,1);renderItems()}
 function renderItems(){
-  q('items').innerHTML=items.length?items.map((it,i)=>`<div class="item"><button class="del" onclick="quitarItem(${i})">×</button><div class="t">${esc(it.tipo)} ×${it.cantidad} · ${esc(it.motivo)}</div><div class="m">${esc(it.marca)} — ${esc(it.modelo)} · Cód. ${it.codigo}${it.obs?'<br>'+esc(it.obs):''}</div></div>`).join(''):'<div class="ayuda">Todavía no agregaste elementos.</div>';
+  q('items').innerHTML=items.length?items.map((it,i)=>`<div class="item"><button class="del" onclick="quitarItem(${i})">×</button><div class="t">${esc(it.tipo)} ×${it.cantidad} · ${esc(it.motivo)}</div><div class="m">${esc(it.marca)} — ${esc(it.modelo)} · Cód. ${codTxt(it.codigo)}${it.obs?'<br>'+esc(it.obs):''}</div></div>`).join(''):'<div class="ayuda">Todavía no agregaste elementos.</div>';
 }
 
 // ---------- firma ----------
@@ -568,9 +586,9 @@ function pintarPersona(dni,j,modo){
     (c.segunNecesidad.length?`<div class="ayuda" style="margin-top:8px">Según necesidad: ${esc(c.segunNecesidad.map(x=>x.tipo).join(', '))}</div>`:'');
   q('cDesde').value='';q('cHasta').value='';
   q('perHist').innerHTML=j.entregas.length?
-    '<div class="hlist">'+j.entregas.map(e=>`<div class="hli"><b>${esc(e.tipo)} ×${e.cant}</b> · ${fmt(e.fecha)} · ${esc(e.motivo)}<br><span class="x">${esc(depTxt(e.deposito))} · Entregó ${esc(e.entregador)}</span></div>`).join('')+'</div>'+
-    `<table class="hist"><tr><th>Fecha</th><th>Tipo</th><th>Cant</th><th>Motivo</th><th>Depósito</th><th>Entregó</th></tr>`+
-    j.entregas.map(e=>`<tr><td>${fmt(e.fecha)}</td><td>${esc(e.tipo)}</td><td>${e.cant}</td><td>${esc(e.motivo)}</td><td>${esc(depTxt(e.deposito))}</td><td>${esc(e.entregador)}</td></tr>`).join('')+'</table>'
+    '<div class="hlist">'+j.entregas.map(e=>`<div class="hli"><b>${eppConTalle(e.tipo,e.modelo)} ×${e.cant}</b> · ${fmt(e.fecha)} · ${esc(e.motivo)}<br><span class="x">${esc(depTxt(e.deposito))} · Entregó ${esc(e.entregador)}</span></div>`).join('')+'</div>'+
+    `<table class="hist"><tr><th>Fecha</th><th>Tipo</th><th>Talle</th><th>Cant</th><th>Motivo</th><th>Depósito</th><th>Entregó</th></tr>`+
+    j.entregas.map(e=>`<tr><td>${fmt(e.fecha)}</td><td>${esc(e.tipo)}</td><td>${esc(talleDe(e.modelo))}</td><td>${e.cant}</td><td>${esc(e.motivo)}</td><td>${esc(depTxt(e.deposito))}</td><td>${esc(e.entregador)}</td></tr>`).join('')+'</table>'
     :'<div class="ayuda">Sin entregas.</div>';
   if(modo==='refresh')return;
   if(modo==='replace')historia[historia.length-1]='v-persona';
@@ -682,21 +700,21 @@ function abrirGrupal(){
   gCascada('init');gPintar();goTo('v-grupal');
 }
 function gCascada(n){
-  const cat=D.catalogo.filter(c=>!conTalle(c)),uniq=a=>[...new Set(a)].sort();
+  const cat=D.catalogo.filter(c=>!conTalle(c)&&!pideTalle(c)),uniq=a=>[...new Set(a)].sort();
   if(n==='init'){q('gTipo').innerHTML='<option value="">—</option>'+uniq(cat.map(c=>c.tipo)).map(t=>`<option>${esc(t)}</option>`).join('');n='tipo'}
   const t=q('gTipo').value;
   if(n==='tipo')q('gMarca').innerHTML='<option value="">—</option>'+uniq(cat.filter(c=>c.tipo===t).map(c=>c.marca)).map(m=>`<option>${esc(m)}</option>`).join('');
   const m=q('gMarca').value;
-  q('gModelo').innerHTML='<option value="">—</option>'+cat.filter(c=>c.tipo===t&&(!m||c.marca===m)).sort((a,b)=>a.modelo.localeCompare(b.modelo)).map(c=>`<option value="${c.codigo}">${esc(c.modelo)}</option>`).join('');
+  q('gModelo').innerHTML='<option value="">—</option>'+cat.filter(c=>c.tipo===t&&(!m||c.marca===m)).sort((a,b)=>a.modelo.localeCompare(b.modelo)).map(c=>`<option value="${c.id}">${esc(c.modelo)}</option>`).join('');
 }
 function gAgregarItem(){
   if(G.personas.some(p=>p.estado==='ok'))return mostrarToast('Ya hay personas firmadas: no se puede cambiar el kit. Empezá otra entrega grupal.','err');
-  const cod=q('gCod').value.trim()||q('gModelo').value;const c=D.catalogo.find(x=>x.codigo===cod);
+  const c=artPorCodigo(q('gCod').value.trim(),q('gModelo').value);if(c===false)return;
   if(!c)return mostrarToast('Elegí un modelo o un código válido','err');
   if(conTalle(c))return mostrarToast('Ese artículo tiene talle: ropa y calzado se entregan de forma individual','err');
   const cant=parseInt(q('gCant').value,10)||0;if(cant<1)return mostrarToast('Cantidad inválida','err');
   if(!q('gMot').value)return mostrarToast('Elegí el motivo de la entrega','err');
-  G.kit.push({codigo:c.codigo,tipo:c.tipo,marca:c.marca,modelo:c.modelo,cantidad:cant,motivo:q('gMot').value});
+  G.kit.push({id:c.id,codigo:c.codigo,tipo:c.tipo,marca:c.marca,modelo:c.modelo,cantidad:cant,motivo:q('gMot').value});
   q('gTipo').value='';gCascada('tipo');q('gCod').value='';q('gCant').value=1;q('gMot').value='';gGuardar();gPintar();
 }
 function gQuitarItem(i){if(G.personas.some(p=>p.estado==='ok'))return mostrarToast('Ya hay firmas: el kit está cerrado','err');G.kit.splice(i,1);gGuardar();gPintar()}
@@ -746,7 +764,7 @@ function gAbrirFirma(dni){
   if(!G.kit.length)return mostrarToast('Primero armá el kit (paso 1)','err');
   const p=G.personas.find(x=>x.dni===dni);const per=D.personas.find(x=>x.dni===dni);const emp=D.empresas[per.empresa];
   if(p.estado==='error'&&p.firmaMem){gEnviar(p);return}            // reintento sin volver a firmar
-  gActual=p;p.talles=p.talles||G.kit.map(it=>it.codigo);
+  gActual=p;p.talles=p.talles||G.kit.map(it=>it.id);
   q('mNom').textContent=p.nombre;
   q('mDat').textContent=`DNI ${p.dni} · ${emp.razon}${emp.tipo==='CONTRATISTA'&&emp.proveedor?' (contratista, provee '+emp.proveedor.razon+')':''} · ${per.puesto||''}`;
   q('mItems').innerHTML=G.kit.map((it,i)=>{
@@ -769,12 +787,12 @@ async function gProcesar(){
   if(gEnviando)return;gEnviando=true;
   while(gCola.length){
     const p=gCola.shift();
-    const items=G.kit.map((it,i)=>({codigo:(p.talles&&p.talles[i])||it.codigo,cantidad:it.cantidad,motivo:it.motivo,obs:''}));
+    const items=G.kit.map((it,i)=>({id:(p.talles&&p.talles[i])||it.id,codigo:it.codigo,cantidad:it.cantidad,motivo:it.motivo,obs:''}));
     try{
       const r=await apiPostSilencioso({action:'registrar',dni:p.dni,deposito:q('selDep').value,
         fecha:q('gFecha').value,capacitado:q('gCap').checked,declaracion:true,items,firma:p.firmaMem,grupo:G.id});
       p.estado='ok';p.lote=r.lote;p.hora=new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false});
-      p.items=items.map(x=>{const c=D.catalogo.find(k=>k.codigo===x.codigo)||{};return{tipo:c.tipo,modelo:c.modelo,marca:c.marca,cert:c.cert,cantidad:x.cantidad}});
+      p.items=items.map(x=>{const c=D.catalogo.find(k=>k.id===x.id)||D.catalogo.find(k=>k.codigo===x.codigo)||{};return{tipo:c.tipo,modelo:c.modelo,marca:c.marca,cert:c.cert,cantidad:x.cantidad}});
       cachePer.delete(p.dni);panelData=null;
     }catch(e){p.estado='error';p.error=e.message;if(/SESION|permiso|habilitado para entregar/i.test(e.message)){gCola.forEach(x=>{x.estado='error';x.error=e.message});gCola.length=0}}
     gGuardar();gPintar();
@@ -879,7 +897,7 @@ function pintarEntregas(mas){
   q('eKpis').innerHTML=[[ENTF.length,'Entregas (firmas)'],[pers,'Trabajadores'],[items,'Ítems'],[uds,'Unidades entregadas'],[gru,'Entregas grupales']]
     .map(([v,l])=>`<div class="kpi"><div class="v">${v.toLocaleString('es-AR')}</div><div class="l">${l}</div></div>`).join('');
   const V=ENTF.slice(0,entPag);
-  const eppTxt=e=>e.items.map(i=>`${esc(i.tipo)} ×${i.cant}`).join('<br>');
+  const eppTxt=e=>e.items.map(i=>`${eppConTalle(i.tipo,i.modelo)} ×${i.cant}`).join('<br>');
   const nom=(e,i)=>`<span class="lnk" onclick="event.stopPropagation();abrirPersona('${esc(e.dni)}')">${esc(e.nombre)}</span>`;
   q('eTbl').innerHTML=V.length?`<thead><tr><th>Fecha</th><th>Trabajador</th><th>DNI</th><th>Razón social</th><th>Depósito</th><th>Puesto</th><th>EPP entregados</th><th>Entregó</th><th>Tipo</th></tr></thead><tbody>`+
     V.map((e,i)=>`<tr onclick="verDetalle(${i})"><td style="white-space:nowrap">${fmt(e.fecha)}<br><span class="ayuda">${esc(e.hora)}</span></td><td>${nom(e)}</td><td>${esc(e.dni)}</td><td>${esc(empTxt(e.empresa))}</td><td>${esc(depTxt(e.deposito))}</td><td>${esc(e.puesto)}</td><td>${eppTxt(e)}</td><td>${esc(e.entregador)}</td><td>${pillTipo(e)}</td></tr>`).join('')+'</tbody>':'';
@@ -896,7 +914,7 @@ async function verDetalle(i){
     <div class="kv" style="margin-top:12px"><b>Trabajador</b><span><span class="lnk" onclick="cerrarDetalle();abrirPersona('${esc(e.dni)}')">${esc(e.nombre)}</span></span><b>DNI</b><span>${esc(e.dni)}</span>
     <b>Razón social</b><span>${emp?esc(emp.razon)+' · CUIT '+esc(emp.cuit):'—'}</span><b>Puesto</b><span>${esc(e.puesto)}</span><b>Depósito</b><span>${esc(depTxt(e.deposito))}</span>
     <b>Entregó</b><span>${esc(e.entregador)}</span><b>Capacitado en uso</b><span>${esc(e.capacitado||'—')}</span>${e.hash?`<b>Huella</b><span style="font-family:monospace;font-size:12px">${esc(e.hash.slice(0,16))}…</span>`:''}</div>
-    <table><tr><th>Código</th><th>EPP</th><th>Marca / Modelo</th><th>Certificación</th><th>Cant</th><th>Motivo</th></tr>${e.items.map(x=>`<tr><td>${esc(x.codigo)}</td><td>${esc(x.tipo)}</td><td>${esc(x.marca)}<br><span class="ayuda">${esc(x.modelo)}</span></td><td>${esc(x.cert)}</td><td>${x.cant}</td><td>${esc(x.motivo)}</td></tr>`).join('')}</table>
+    <table><tr><th>Código</th><th>EPP</th><th>Talle</th><th>Marca / Modelo</th><th>Certificación</th><th>Cant</th><th>Motivo</th></tr>${e.items.map(x=>`<tr><td>${esc(codTxt(x.codigo))}</td><td>${esc(x.tipo)}</td><td><b>${esc(talleDe(x.modelo)||'—')}</b></td><td>${esc(x.marca)}<br><span class="ayuda">${esc(x.modelo)}</span></td><td>${esc(x.cert)}</td><td>${x.cant}</td><td>${esc(x.motivo)}</td></tr>`).join('')}</table>
     <label>Firma del trabajador</label><div class="firmaBox" id="mdetFirma">${e.firma?'<span class="ayuda">Cargando firma…</span>':'<span class="ayuda">Entrega histórica (Wiiprot): la firma está en la constancia de Wiiprot.</span>'}</div>
     <button class="btn d" onclick="cerrarDetalle();abrirPersona('${esc(e.dni)}')">Ver ficha completa del trabajador</button>`;
   q('mdet').style.display='flex';
@@ -909,10 +927,10 @@ function cerrarDetalle(){q('mdet').style.display='none'}
 function exportarEntregas(){
   if(!ENTF.length)return mostrarToast('No hay entregas para exportar','err');
   const c=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const H=['Fecha','Hora','Lote','Tipo de entrega','Grupo','DNI','Trabajador','Razón social','CUIT','Depósito','Puesto','Código','EPP','Marca','Modelo','Certificación','Cantidad','Motivo','Entregó','Capacitado'];
+  const H=['Fecha','Hora','Lote','Tipo de entrega','Grupo','DNI','Trabajador','Razón social','CUIT','Depósito','Puesto','Código','EPP','Talle','Marca','Modelo','Certificación','Cantidad','Motivo','Entregó','Capacitado'];
   const L=[H.map(c).join(';')];
   ENTF.forEach(e=>{const em=D.empresas[e.empresa]||{};const t={GRU:'Grupal',IND:'Individual',HIS:'Histórico Wiiprot'}[tipoEnt(e)];
-    e.items.forEach(i=>L.push([fmt(e.fecha),e.hora,e.lote,t,e.grupo,e.dni,e.nombre,em.razon||'',em.cuit||'',depTxt(e.deposito),e.puesto,i.codigo,i.tipo,i.marca,i.modelo,i.cert,i.cant,i.motivo,e.entregador,e.capacitado].map(c).join(';')))});
+    e.items.forEach(i=>L.push([fmt(e.fecha),e.hora,e.lote,t,e.grupo,e.dni,e.nombre,em.razon||'',em.cuit||'',depTxt(e.deposito),e.puesto,codTxt(i.codigo),i.tipo,talleDe(i.modelo),i.marca,i.modelo,i.cert,i.cant,i.motivo,e.entregador,e.capacitado].map(c).join(';')))});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));
   a.download=`Entregas_EPP_${q('eDesde').value}_a_${q('eHasta').value}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
