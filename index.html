@@ -103,6 +103,12 @@ input.edit{border:2px solid var(--B)}
 #mdet th{background:var(--N);color:#fff;text-align:left;padding:6px}#mdet td{padding:6px;border-bottom:1px solid var(--BO);vertical-align:top}
 .firmaBox{border:1px solid var(--BO);border-radius:6px;min-height:90px;display:flex;align-items:center;justify-content:center;background:#fff;padding:6px}
 .firmaBox img{max-width:100%;max-height:160px}
+.tabs{display:flex;gap:6px;margin-bottom:4px}.tabs button{flex:1;padding:11px;border:1px solid var(--BO);background:#fff;border-radius:6px;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit}
+.tabs button.on{background:var(--N);color:#fff;border-color:var(--N)}
+.fgrid{display:grid;grid-template-columns:1fr;gap:0 12px}@media(min-width:700px){.fgrid{grid-template-columns:1fr 1fr}}
+.fgrid .full{grid-column:1/-1}
+input[readonly]{background:#f1f2f4;color:var(--GT)}
+.nv{margin-top:6px;border:2px solid var(--A)}
 </style>
 </head>
 <body>
@@ -141,6 +147,7 @@ input.edit{border:2px solid var(--B)}
     <button class="btn s" onclick="abrirGrupos()">🗂 Planillas grupales<small>Volver a descargar la planilla de una entrega grupal anterior</small></button>
     <button class="btn s" onclick="goTo('v-buscar')">👤 Consultar trabajador<small>Historial, estado según matriz y constancia SRT 299/11</small></button>
     <button class="btn s" onclick="abrirPanel()">📊 Panel de control<small>Cumplimiento por razón social y depósito</small></button>
+    <button class="btn s rol-adm" onclick="abrirMaestros()">🗃 Maestros<small>Alta y edición de personas y productos (con listas desplegables)</small></button>
     <button class="btn s rol-adm" onclick="abrirLog()">📜 Log de cambios<small>Quién hizo qué y cuándo (app y ediciones de la planilla)</small></button>
     <button class="btn s" onclick="refrescarDatos()" style="padding:12px;text-align:center;font-size:14px">↻ Actualizar datos de la planilla</button>
     <button class="btn s" onclick="salir()" style="padding:12px;text-align:center;font-size:14px">Salir</button>
@@ -199,6 +206,22 @@ input.edit{border:2px solid var(--B)}
 <!-- ================= PLANILLAS GRUPALES ================= -->
 <section class="view" id="v-grupos">
   <div class="card"><h3>Entregas grupales registradas</h3><div class="ayuda">Tocá una para descargar su planilla con todas las firmas.</div><div id="grpLista" style="margin-top:10px"></div></div>
+</section>
+
+<!-- ================= MAESTROS ================= -->
+<section class="view" id="v-maestros">
+  <div class="card">
+    <div class="tabs"><button id="tabPer" class="on" onclick="mTab('per')">👤 Personas</button><button id="tabPro" onclick="mTab('pro')">🦺 Productos</button></div>
+    <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+      <div style="flex:3;min-width:220px"><label>Buscar</label><input id="mQ" oninput="pintarMaestro()" autocomplete="off" placeholder="Nombre, DNI, puesto, código, modelo…"></div>
+      <div style="flex:1;min-width:150px"><label>Estado</label><select id="mEst" onchange="pintarMaestro()"><option value="">Todos</option><option value="SI">Activos / habilitados</option><option value="NO">Inactivos / inhabilitados</option></select></div>
+      <div style="flex:1;min-width:170px"><button class="btn p" style="margin-top:0" id="mNuevo" onclick="formMaestro()">＋ Nueva persona</button></div>
+    </div>
+    <div class="ayuda" id="mInfo"></div>
+  </div>
+  <table class="etbl" id="mTbl"></table>
+  <div class="ecards" id="mCards"></div>
+  <button class="btn s" id="mMas" style="display:none" onclick="pintarMaestro(true)">Ver más</button>
 </section>
 
 <!-- ================= ENTREGAS REALIZADAS ================= -->
@@ -348,12 +371,12 @@ async function apiPost(body){
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:SES?SES.token:''})});const j=await r.json();chequeoSesion(j);if(!j.ok)throw new Error(j.error);return j}
   finally{spin(false)}
 }
-const TIT={'v-inicio':'Entrega de EPP','v-buscar':'Consultar trabajador','v-entrega':'Nueva entrega','v-persona':'Ficha del trabajador','v-grupal':'Entrega grupal','v-login':'Entrega de EPP','v-log':'Log de cambios','v-grupos':'Planillas grupales','v-panel':'Panel de control EPP','v-entregas':'Entregas realizadas'};
+const TIT={'v-inicio':'Entrega de EPP','v-buscar':'Consultar trabajador','v-entrega':'Nueva entrega','v-persona':'Ficha del trabajador','v-grupal':'Entrega grupal','v-login':'Entrega de EPP','v-log':'Log de cambios','v-grupos':'Planillas grupales','v-panel':'Panel de control EPP','v-entregas':'Entregas realizadas','v-maestros':'Maestros'};
 function goTo(v,push=true){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id===v));
   if(push&&historia[historia.length-1]!==v)historia.push(v);
   q('titulo').textContent=TIT[v];q('btnBack').style.display=(v==='v-inicio'||v==='v-login')?'none':'block';
-  q('main').classList.toggle('wide',v==='v-panel'||v==='v-log'||v==='v-entregas');window.scrollTo(0,0);
+  q('main').classList.toggle('wide',v==='v-panel'||v==='v-log'||v==='v-entregas'||v==='v-maestros');window.scrollTo(0,0);
 }
 function volver(){historia.pop();goTo(historia[historia.length-1]||'v-inicio',false)}
 function hoyISO(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)}
@@ -866,6 +889,110 @@ async function salir(){
   try{await api({action:'salir'},true)}catch(e){}
   try{['eppSes','eppInit2','eppGrupal'].forEach(k=>localStorage.removeItem(k))}catch(e){}SES=null;D=null;G=null;cachePer.clear();panelData=null;pantallaIngreso();
 }
+// ===================== MAESTROS (ADMIN) =====================
+let MA=null,mT='per',mPag=150,mF=[];
+const NUEVO='__nuevo__';
+async function abrirMaestros(forzar){
+  if(!MA||forzar){try{MA=await api({action:'maestros'})}catch(e){mostrarToast(e.message,'err');return}}
+  if(!q('v-maestros').classList.contains('on'))goTo('v-maestros');
+  mTab(mT);
+}
+function mTab(t){mT=t;q('tabPer').classList.toggle('on',t==='per');q('tabPro').classList.toggle('on',t==='pro');
+  q('mNuevo').textContent=t==='per'?'＋ Nueva persona':'＋ Nuevo producto';q('mQ').placeholder=t==='per'?'Nombre, DNI, puesto, área…':'Código, tipo, marca, modelo, ID…';pintarMaestro()}
+function pintarMaestro(mas){
+  mPag=mas?mPag+150:150;const t=norm(q('mQ').value),est=q('mEst').value;
+  const L=mT==='per'?MA.personas:MA.productos;
+  mF=L.filter(x=>(!est||(mT==='per'?x.habilitado:x.activo)===(est==='SI'))&&(!t||norm(mT==='per'?[x.nombre,x.dni,x.puesto,x.area,x.depto,x.puestoMatriz].join(' '):[x.codigo,x.tipo,x.marca,x.modelo,x.id].join(' ')).includes(t)))
+    .sort((a,b)=>(mT==='per'?a.nombre.localeCompare(b.nombre):(a.tipo+a.modelo).localeCompare(b.tipo+b.modelo)));
+  const V=mF.slice(0,mPag);const em=id=>{const e=MA.empresas.find(x=>x.id===id);return e?e.razon:'<span class="pill r">SIN ASIGNAR</span>'};
+  const est2=b=>b?'<span class="pill g">SI</span>':'<span class="pill n">NO</span>';
+  if(mT==='per'){
+    q('mTbl').innerHTML=`<thead><tr><th>Apellido y nombre</th><th>DNI</th><th>Razón social</th><th>Puesto</th><th>Puesto matriz</th><th>Depósito</th><th>Área</th><th>Habilitado</th></tr></thead><tbody>`+
+      V.map((x,i)=>`<tr onclick="formMaestro(${i})"><td><b>${esc(x.nombre)}</b></td><td>${esc(x.dni)}</td><td>${em(x.empresa)}</td><td>${esc(x.puesto)}</td><td>${x.puestoMatriz?esc(x.puestoMatriz):'<span class="pill a">SIN MATRIZ</span>'}</td><td>${esc(depTxt(x.deposito))}</td><td>${esc(x.area)}</td><td>${est2(x.habilitado)}</td></tr>`).join('')+'</tbody>';
+    q('mCards').innerHTML=V.map((x,i)=>`<div class="ecard" onclick="formMaestro(${i})"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.nombre)}</b>${est2(x.habilitado)}</div><div class="x">DNI ${esc(x.dni)} · ${em(x.empresa)}</div><div class="x">${esc(x.puesto)} · ${esc(depTxt(x.deposito))}</div></div>`).join('');
+  }else{
+    q('mTbl').innerHTML=`<thead><tr><th>Código</th><th>Tipo</th><th>Marca</th><th>Modelo</th><th>Talle</th><th>Cert.</th><th>Vida útil</th><th>ID</th><th>Activo</th></tr></thead><tbody>`+
+      V.map((x,i)=>`<tr onclick="formMaestro(${i})"><td>${esc(x.codigo)}</td><td>${esc(x.tipo)}</td><td>${esc(x.marca)}</td><td>${esc(x.modelo)}</td><td><b>${esc(talleDe(x.modelo))}</b></td><td>${esc(x.cert)}</td><td>${x.vida} d</td><td>${esc(x.id)}</td><td>${est2(x.activo)}</td></tr>`).join('')+'</tbody>';
+    q('mCards').innerHTML=V.map((x,i)=>`<div class="ecard" onclick="formMaestro(${i})"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.tipo)} · ${esc(x.marca)}</b>${est2(x.activo)}</div><div style="font-size:13px">${esc(x.modelo)}</div><div class="x">Cód. ${esc(x.codigo||'—')} · ID ${esc(x.id)} · vida útil ${x.vida} d</div></div>`).join('');
+  }
+  q('mInfo').textContent=`${mF.length} de ${L.length} ${mT==='per'?'personas':'productos'} · tocá uno para editarlo`;
+  q('mMas').style.display=mF.length>mPag?'block':'none';q('mMas').textContent=`Ver más (${mF.length-mPag} restantes)`;
+}
+// ---- formulario
+function opts(lista,val,vacio='— Elegir —',conNuevo){
+  return `<option value="">${vacio}</option>`+lista.map(o=>{const v=typeof o==='object'?o.v:o,t=typeof o==='object'?o.t:o;return `<option value="${esc(v)}"${v===val?' selected':''}>${esc(t)}</option>`}).join('')+
+    (val&&!lista.some(o=>(typeof o==='object'?o.v:o)===val)?`<option value="${esc(val)}" selected>${esc(val)} (actual)</option>`:'')+
+    (conNuevo&&MA.puedeNuevo?`<option value="${NUEVO}">➕ Agregar valor nuevo…</option>`:'');
+}
+function campoSel(id,lab,lista,val,{req,nuevo,full,ayuda}={}){
+  return `<div class="${full?'full':''}"><label>${lab}${req?' <span style="color:var(--R)">*</span>':''}</label><select id="${id}" ${nuevo?`onchange="q('${id}N').style.display=this.value==='${NUEVO}'?'':'none'"`:''}>${opts(lista,val,undefined,nuevo)}</select>`+
+    (nuevo?`<input id="${id}N" class="nv" style="display:none;text-transform:uppercase" placeholder="Escribí el valor nuevo (queda registrado en el log)">`:'')+(ayuda?`<div class="ayuda">${ayuda}</div>`:'')+`</div>`;
+}
+function leerSel(id){const v=q(id).value;if(v!==NUEVO)return{v,nuevo:false};return{v:(q(id+'N').value||'').trim().toUpperCase(),nuevo:true}}
+function formMaestro(i){
+  const x=i==null?null:mF[i];const alta=!x;const Ls=MA.listas;let html;
+  if(mT==='per'){
+    const p=x||{dni:'',nombre:'',empresa:'',puesto:'',categoria:'',posicion:'',ubicacion:'',deposito:'',depto:'',area:'',habilitado:true,cuil:'',puestoMatriz:''};
+    html=`<h3 style="margin:0">${alta?'Nueva persona':'Editar persona'}</h3><div class="ayuda">${alta?'Todos los campos con lista se eligen de los valores existentes.':'El DNI no se puede modificar.'}</div><div class="fgrid">
+      <div><label>DNI <span style="color:var(--R)">*</span></label><input id="mxDni" inputmode="numeric" maxlength="8" value="${esc(p.dni)}" ${alta?'':'readonly'} placeholder="Sin puntos"></div>
+      <div><label>CUIL</label><input id="mxCuil" inputmode="numeric" maxlength="11" value="${esc(p.cuil)}" placeholder="11 números, sin guiones"></div>
+      <div class="full"><label>Apellido y nombres <span style="color:var(--R)">*</span></label><input id="mxNom" value="${esc(p.nombre)}" style="text-transform:uppercase" placeholder="APELLIDO, NOMBRES"></div>
+      ${campoSel('mxEmp','Razón social (empleador)',MA.empresas.map(e=>({v:e.id,t:e.razon})),p.empresa,{req:1,full:1,ayuda:'Es la que sale en la constancia SRT 299/11.'})}
+      ${campoSel('mxDep','Depósito',MA.depositos.map(d=>({v:d.id,t:d.nombre})),p.deposito,{req:1})}
+      ${campoSel('mxUbi','Ubicación',Ls.ubicacion,p.ubicacion,{nuevo:1})}
+      ${campoSel('mxPm','Puesto según matriz de EPP',Ls.puestosMatriz,p.puestoMatriz,{full:1,ayuda:'Define qué EPP le corresponde. Si no está, SSMA debe agregarlo en MATRIZ_PUESTO.'})}
+      ${campoSel('mxPue','Puesto (RRHH)',Ls.puesto,p.puesto,{nuevo:1,full:1})}
+      ${campoSel('mxCat','Categoría',Ls.categoria,p.categoria,{nuevo:1})}
+      ${campoSel('mxPos','Posición',Ls.posicion,p.posicion,{nuevo:1})}
+      ${campoSel('mxDto','Departamento',Ls.depto,p.depto,{nuevo:1})}
+      ${campoSel('mxAre','Área',Ls.area,p.area,{nuevo:1})}
+      ${campoSel('mxHab','Habilitado para entregas',[{v:'SI',t:'SI'},{v:'NO',t:'NO (baja)'}],p.habilitado?'SI':'NO',{req:1})}
+    </div>`;
+  }else{
+    const p=x||{id:'',codigo:'',tipo:'',marca:'',modelo:'',cert:'SI',vida:180,activo:true};
+    const tl=talleDe(p.modelo);
+    html=`<h3 style="margin:0">${alta?'Nuevo producto':'Editar producto'}</h3><div class="ayuda">${alta?'El código interno se carga tal cual (puede repetirse entre marcas y talles). Cada producto se identifica por su ID.':'ID '+esc(p.id)+' · el ID no se modifica.'}</div><div class="fgrid">
+      <div><label>Código interno</label><input id="mxCod" inputmode="numeric" value="${esc(p.codigo)}" oninput="mCodInfo()" placeholder="Ej: 1213431018"><div class="ayuda" id="mxCodInfo"></div></div>
+      <div><label>ID Wiiprot</label><input id="mxIdw" value="${esc(alta?'':p.id)}" ${alta?'':'readonly'} placeholder="${alta?'Opcional: si queda vacío se genera APP-xxxx':''}"></div>
+      ${campoSel('mxTip','Tipo de EPP',Ls.tipos,p.tipo,{req:1,ayuda:'Los tipos son los que usa la matriz de EPP.'})}
+      ${campoSel('mxMar','Marca',Ls.marcas,p.marca,{req:1,nuevo:1})}
+      <div class="full"><label>Modelo / descripción <span style="color:var(--R)">*</span></label><input id="mxMod" value="${esc(p.modelo)}" style="text-transform:uppercase" placeholder="Ej: BOTA PVC INDUSTRIAL LAVADERO"></div>
+      ${alta?campoSel('mxTal','Talle (ropa y calzado)',[...Array.from({length:17},(_,k)=>String(34+k)),...Ls.talles],'',{ayuda:'Se agrega al modelo como "N° 42" o "TALLE XL". Dejalo vacío si el artículo es general: el talle se pide al entregar.'}):`<div><label>Talle</label><input value="${esc(tl||'— (general o no aplica)')}" readonly></div>`}
+      ${campoSel('mxCer','Certificado',['SI','NO'],p.cert||'SI',{req:1})}
+      <div><label>Vida útil (días) <span style="color:var(--R)">*</span></label><input id="mxVid" type="number" min="1" max="3650" value="${esc(p.vida||'')}"></div>
+      ${campoSel('mxAct','Activo para entregar',[{v:'SI',t:'SI'},{v:'NO',t:'NO (baja)'}],p.activo?'SI':'NO',{req:1})}
+    </div>`;
+  }
+  q('mdetBox').innerHTML=html+`<div class="row"><button class="btn s" onclick="cerrarDetalle()">Cancelar</button><button class="btn p" id="mxGuardar" onclick="guardarMaestro(${alta?'true':'false'},${x?`'${esc(mT==='per'?x.dni:x.id)}'`:'null'})">Guardar</button></div>`;
+  q('mdet').style.display='flex';q('mdetBox').scrollTop=0;if(mT==='pro')mCodInfo();
+}
+function mCodInfo(){const c=(q('mxCod').value||'').trim(),e=q('mxCodInfo');if(!e)return;const o=c?MA.productos.filter(p=>p.codigo===c):[];
+  e.textContent=o.length?`Código usado también por: ${o.slice(0,4).map(p=>(p.marca+' '+(talleDe(p.modelo)||'')).trim()).join(', ')}${o.length>4?'…':''}`:''}
+async function guardarMaestro(alta,key){
+  let body;
+  try{
+    if(mT==='per'){
+      const n={};const g=(k,id)=>{const r=leerSel(id);if(r.nuevo){if(!r.v)throw new Error('Escribí el valor nuevo');n[k]=true}return r.v};
+      body={action:'guardarPersona',modo:alta?'alta':'edicion',persona:{dni:q('mxDni').value.trim(),cuil:q('mxCuil').value.trim(),nombre:q('mxNom').value.trim().toUpperCase(),
+        empresa:q('mxEmp').value,deposito:q('mxDep').value,puestoMatriz:q('mxPm').value,ubicacion:g('ubicacion','mxUbi'),puesto:g('puesto','mxPue'),
+        categoria:g('categoria','mxCat'),posicion:g('posicion','mxPos'),depto:g('depto','mxDto'),area:g('area','mxAre'),habilitado:q('mxHab').value==='SI',nuevos:n}};
+    }else{
+      const m=leerSel('mxMar');if(m.nuevo&&!m.v)throw new Error('Escribí la marca nueva');
+      body={action:'guardarProducto',modo:alta?'alta':'edicion',producto:{id:key,idw:alta?q('mxIdw').value.trim():'',codigo:q('mxCod').value.trim(),tipo:q('mxTip').value,
+        marca:m.v,nuevaMarca:m.nuevo,modelo:q('mxMod').value.trim().toUpperCase(),talle:alta?q('mxTal').value:'',cert:q('mxCer').value,vida:q('mxVid').value,activo:q('mxAct').value}};
+    }
+  }catch(e){return mostrarToast(e.message,'err')}
+  const nv=Object.keys((body.persona&&body.persona.nuevos)||{}).length||(body.producto&&body.producto.nuevaMarca);
+  if(nv&&!confirm('Vas a agregar un valor NUEVO a la lista. ¿Confirmás que no existe ya escrito de otra forma?'))return;
+  q('mxGuardar').disabled=true;
+  try{const r=await apiPost(body);
+    if(r.sinCambios){mostrarToast('No hubo cambios');cerrarDetalle();return}
+    mostrarToast(alta?'Alta registrada':'Cambios guardados');cerrarDetalle();
+    cachePer.clear();panelData=null;ENT=[];try{localStorage.removeItem('eppInit2')}catch(e){}
+    await abrirMaestros(true);api({action:'init'},true).then(j=>{D=j;try{localStorage.setItem('eppInit2',JSON.stringify(j))}catch(e){}}).catch(()=>{});
+  }catch(e){mostrarToast(e.message,'err');if(q('mxGuardar'))q('mxGuardar').disabled=false}
+}
+
 // ===================== ENTREGAS REALIZADAS =====================
 let ENT=[],ENTF=[],entPag=200;const firmasMem=new Map();
 const tipoEnt=e=>e.grupo?'GRU':e.origen==='APP'?'IND':'HIS';
