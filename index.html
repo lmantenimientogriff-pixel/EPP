@@ -87,6 +87,22 @@ input.edit{border:2px solid var(--B)}
 .hli{border-bottom:1px solid var(--BO);padding:8px 0;font-size:13px}.hli:last-child{border:0}
 .hli b{font-size:14px}.hli .x{color:var(--GT);font-size:12px}
 @media(min-width:900px){.hist{display:table}.hlist{display:none}}
+/* Listado de entregas */
+.lnk{color:var(--R);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.etbl{display:none;width:100%;border-collapse:collapse;background:#fff;font-size:13px;border:1px solid var(--BO)}
+.etbl th{background:var(--N);color:#fff;text-align:left;padding:8px;white-space:nowrap}
+.etbl td{padding:7px 8px;border-bottom:1px solid var(--BO);vertical-align:top}
+.etbl tbody tr{cursor:pointer}.etbl tbody tr:hover td{background:#fafafa}
+.ecard{background:#fff;border:1px solid var(--BO);border-radius:8px;padding:12px;margin-bottom:8px;cursor:pointer}
+.ecard .x{font-size:12px;color:var(--GT)}
+@media(min-width:900px){.etbl{display:table}.ecards{display:none}}
+#mdet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:none;align-items:flex-end;justify-content:center}
+#mdet .box{background:#fff;width:100%;max-width:760px;max-height:96vh;overflow:auto;border-radius:12px 12px 0 0;padding:16px}
+@media(min-width:700px){#mdet{align-items:center}#mdet .box{border-radius:12px}}
+#mdet table{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+#mdet th{background:var(--N);color:#fff;text-align:left;padding:6px}#mdet td{padding:6px;border-bottom:1px solid var(--BO);vertical-align:top}
+.firmaBox{border:1px solid var(--BO);border-radius:6px;min-height:90px;display:flex;align-items:center;justify-content:center;background:#fff;padding:6px}
+.firmaBox img{max-width:100%;max-height:160px}
 </style>
 </head>
 <body>
@@ -121,6 +137,7 @@ input.edit{border:2px solid var(--B)}
   <div class="menu">
     <button class="btn s rol-ent" onclick="nuevaEntrega()">📦 Nueva entrega<small>Registrar EPP con firma del trabajador</small></button>
     <button class="btn s rol-ent" onclick="abrirGrupal()">👥 Entrega grupal<small>Mismos EPP a varias personas: cada una firma en su nombre</small></button>
+    <button class="btn s" onclick="abrirEntregas()">📋 Entregas realizadas<small>Listado con filtros: tocá el trabajador para ver su ficha o la entrega para ver el detalle y la firma</small></button>
     <button class="btn s" onclick="abrirGrupos()">🗂 Planillas grupales<small>Volver a descargar la planilla de una entrega grupal anterior</small></button>
     <button class="btn s" onclick="goTo('v-buscar')">👤 Consultar trabajador<small>Historial, estado según matriz y constancia SRT 299/11</small></button>
     <button class="btn s" onclick="abrirPanel()">📊 Panel de control<small>Cumplimiento por razón social y depósito</small></button>
@@ -182,6 +199,29 @@ input.edit{border:2px solid var(--B)}
 <!-- ================= PLANILLAS GRUPALES ================= -->
 <section class="view" id="v-grupos">
   <div class="card"><h3>Entregas grupales registradas</h3><div class="ayuda">Tocá una para descargar su planilla con todas las firmas.</div><div id="grpLista" style="margin-top:10px"></div></div>
+</section>
+
+<!-- ================= ENTREGAS REALIZADAS ================= -->
+<section class="view" id="v-entregas">
+  <div class="card">
+    <div class="row" style="flex-wrap:wrap">
+      <div style="min-width:140px"><label>Desde</label><input type="date" id="eDesde"></div>
+      <div style="min-width:140px"><label>Hasta</label><input type="date" id="eHasta"></div>
+      <div style="min-width:160px"><label>Depósito</label><select id="eDep"></select></div>
+      <div style="min-width:160px"><label>Razón social</label><select id="eEmp" onchange="pintarEntregas()"></select></div>
+      <div style="min-width:150px"><label>Tipo de entrega</label><select id="eTipo" onchange="pintarEntregas()"><option value="">Todas</option><option value="IND">Individual</option><option value="GRU">Grupal</option><option value="HIS">Histórico Wiiprot</option></select></div>
+    </div>
+    <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+      <div style="flex:3;min-width:220px"><label>Buscar</label><input id="eQ" oninput="pintarEntregas()" autocomplete="off" placeholder="Trabajador, DNI, EPP, entregador, lote, grupo…"></div>
+      <div style="flex:1;min-width:140px"><button class="btn d" style="margin-top:0" onclick="cargarEntregas()">Consultar</button></div>
+      <div style="flex:1;min-width:140px"><button class="btn s" style="margin-top:0" onclick="exportarEntregas()">⬇ Exportar Excel</button></div>
+    </div>
+    <div class="ayuda" id="eInfo"></div>
+  </div>
+  <div class="kpis" id="eKpis"></div>
+  <table class="etbl" id="eTbl"></table>
+  <div class="ecards" id="eCards"></div>
+  <button class="btn s" id="eMas" style="display:none" onclick="pintarEntregas(true)">Ver más</button>
 </section>
 
 <!-- ================= BUSCAR ================= -->
@@ -278,6 +318,7 @@ input.edit{border:2px solid var(--B)}
   <div class="row"><button class="btn s" onclick="gPad.limpiar()">Borrar</button><button class="btn s" onclick="gCerrar()">Cancelar</button></div>
   <button class="btn p" onclick="gConfirmar()">Confirmar firma</button>
 </div></div>
+<div id="mdet" onclick="if(event.target===this)cerrarDetalle()"><div class="box" id="mdetBox"></div></div>
 <div id="toast"></div>
 <div id="spin">Cargando…</div>
 
@@ -306,12 +347,12 @@ async function apiPost(body){
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:SES?SES.token:''})});const j=await r.json();chequeoSesion(j);if(!j.ok)throw new Error(j.error);return j}
   finally{spin(false)}
 }
-const TIT={'v-inicio':'Entrega de EPP','v-buscar':'Consultar trabajador','v-entrega':'Nueva entrega','v-persona':'Ficha del trabajador','v-grupal':'Entrega grupal','v-login':'Entrega de EPP','v-log':'Log de cambios','v-grupos':'Planillas grupales','v-panel':'Panel de control EPP'};
+const TIT={'v-inicio':'Entrega de EPP','v-buscar':'Consultar trabajador','v-entrega':'Nueva entrega','v-persona':'Ficha del trabajador','v-grupal':'Entrega grupal','v-login':'Entrega de EPP','v-log':'Log de cambios','v-grupos':'Planillas grupales','v-panel':'Panel de control EPP','v-entregas':'Entregas realizadas'};
 function goTo(v,push=true){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id===v));
   if(push&&historia[historia.length-1]!==v)historia.push(v);
   q('titulo').textContent=TIT[v];q('btnBack').style.display=(v==='v-inicio'||v==='v-login')?'none':'block';
-  q('main').classList.toggle('wide',v==='v-panel'||v==='v-log');window.scrollTo(0,0);
+  q('main').classList.toggle('wide',v==='v-panel'||v==='v-log'||v==='v-entregas');window.scrollTo(0,0);
 }
 function volver(){historia.pop();goTo(historia[historia.length-1]||'v-inicio',false)}
 function hoyISO(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)}
@@ -503,7 +544,7 @@ async function registrar(){
     const r=await apiPost({action:'registrar',dni:trab.dni,deposito:q('selDep').value,
       fecha:q('inFecha').value,capacitado:q('chkCap').checked,declaracion:true,items,firma:firmaPNG()});
     mostrarToast(`Entrega ${r.lote} registrada (${r.lineas} ítems) — ${r.empresa}`);
-    const dni=trab.dni;cachePer.delete(dni);panelData=null;nuevaEntrega();abrirPersona(dni,true);
+    const dni=trab.dni;cachePer.delete(dni);panelData=null;ENT=[];nuevaEntrega();abrirPersona(dni,true);
     api({action:'dashboard'},true).then(j=>panelData=j).catch(()=>{});
   }catch(e){mostrarToast(e.message,'err')}
   finally{q('btnReg').disabled=false}
@@ -807,6 +848,76 @@ async function salir(){
   try{await api({action:'salir'},true)}catch(e){}
   try{['eppSes','eppInit2','eppGrupal'].forEach(k=>localStorage.removeItem(k))}catch(e){}SES=null;D=null;G=null;cachePer.clear();panelData=null;pantallaIngreso();
 }
+// ===================== ENTREGAS REALIZADAS =====================
+let ENT=[],ENTF=[],entPag=200;const firmasMem=new Map();
+const tipoEnt=e=>e.grupo?'GRU':e.origen==='APP'?'IND':'HIS';
+const pillTipo=e=>({GRU:`<span class="pill b">GRUPAL ${esc(e.grupo)}</span>`,IND:'<span class="pill g">INDIVIDUAL</span>',HIS:'<span class="pill n">HISTÓRICO</span>'})[tipoEnt(e)];
+function abrirEntregas(){
+  const todos=SES.usuario.depositos.includes('TODOS');
+  const deps=D.depositos.filter(d=>todos||SES.usuario.depositos.includes(d.id));
+  q('eDep').innerHTML=(deps.length>1?'<option value="">Todos</option>':'')+deps.map(d=>`<option value="${d.id}">${esc(d.nombre)}</option>`).join('');
+  q('eEmp').innerHTML='<option value="">Todas</option>'+Object.values(D.empresas).map(e=>`<option value="${e.id}">${esc(e.razon)}</option>`).join('');
+  if(!q('eHasta').value){const d=new Date();d.setDate(d.getDate()-30);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());q('eDesde').value=d.toISOString().slice(0,10);q('eHasta').value=hoyISO()}
+  goTo('v-entregas');
+  if(!ENT.length)cargarEntregas();else pintarEntregas();
+}
+async function cargarEntregas(){
+  const desde=q('eDesde').value,hasta=q('eHasta').value;
+  if(desde&&hasta&&desde>hasta)return mostrarToast('La fecha "desde" es posterior a "hasta"','err');
+  let j;try{j=await api({action:'entregas',desde,hasta,deposito:q('eDep').value})}catch(e){mostrarToast(e.message,'err');return}
+  ENT=j.entregas;
+  q('eInfo').textContent=`Período ${fmt(j.desde)} al ${fmt(j.hasta)}`+(j.recortado?` · se muestran las ${ENT.length} más recientes de ${j.total}: acotá el período`:'');
+  pintarEntregas();
+}
+function pintarEntregas(mas){
+  entPag=mas?entPag+200:200;
+  const t=norm(q('eQ').value),emp=q('eEmp').value,tp=q('eTipo').value;
+  ENTF=ENT.filter(e=>(!emp||e.empresa===emp)&&(!tp||tipoEnt(e)===tp)&&
+    (!t||norm([e.nombre,e.dni,e.entregador,e.lote,e.grupo,e.puesto,e.items.map(i=>i.tipo+' '+i.modelo+' '+i.codigo).join(' ')].join(' ')).includes(t)));
+  const items=ENTF.reduce((a,e)=>a+e.items.length,0),uds=ENTF.reduce((a,e)=>a+e.items.reduce((b,i)=>b+i.cant,0),0);
+  const pers=new Set(ENTF.map(e=>e.dni)).size,gru=new Set(ENTF.filter(e=>e.grupo).map(e=>e.grupo)).size;
+  q('eKpis').innerHTML=[[ENTF.length,'Entregas (firmas)'],[pers,'Trabajadores'],[items,'Ítems'],[uds,'Unidades entregadas'],[gru,'Entregas grupales']]
+    .map(([v,l])=>`<div class="kpi"><div class="v">${v.toLocaleString('es-AR')}</div><div class="l">${l}</div></div>`).join('');
+  const V=ENTF.slice(0,entPag);
+  const eppTxt=e=>e.items.map(i=>`${esc(i.tipo)} ×${i.cant}`).join('<br>');
+  const nom=(e,i)=>`<span class="lnk" onclick="event.stopPropagation();abrirPersona('${esc(e.dni)}')">${esc(e.nombre)}</span>`;
+  q('eTbl').innerHTML=V.length?`<thead><tr><th>Fecha</th><th>Trabajador</th><th>DNI</th><th>Razón social</th><th>Depósito</th><th>Puesto</th><th>EPP entregados</th><th>Entregó</th><th>Tipo</th></tr></thead><tbody>`+
+    V.map((e,i)=>`<tr onclick="verDetalle(${i})"><td style="white-space:nowrap">${fmt(e.fecha)}<br><span class="ayuda">${esc(e.hora)}</span></td><td>${nom(e)}</td><td>${esc(e.dni)}</td><td>${esc(empTxt(e.empresa))}</td><td>${esc(depTxt(e.deposito))}</td><td>${esc(e.puesto)}</td><td>${eppTxt(e)}</td><td>${esc(e.entregador)}</td><td>${pillTipo(e)}</td></tr>`).join('')+'</tbody>':'';
+  q('eCards').innerHTML=V.map((e,i)=>`<div class="ecard" onclick="verDetalle(${i})"><div style="display:flex;justify-content:space-between;gap:8px"><div>${nom(e)}<div class="x">DNI ${esc(e.dni)} · ${esc(empTxt(e.empresa))}</div></div><div style="text-align:right;white-space:nowrap"><b>${fmt(e.fecha)}</b><div class="x">${esc(e.hora)}</div></div></div>
+    <div style="font-size:13px;margin:6px 0">${eppTxt(e)}</div><div class="x">${esc(depTxt(e.deposito))} · Entregó ${esc(e.entregador)} · ${pillTipo(e)}</div></div>`).join('');
+  if(!V.length)q('eCards').innerHTML='<div class="card ayuda" style="display:block">Sin entregas para los filtros elegidos.</div>';
+  q('eCards').style.display=V.length?'':'block';
+  q('eMas').style.display=ENTF.length>entPag?'block':'none';
+  q('eMas').textContent=`Ver más (${ENTF.length-entPag} restantes)`;
+}
+async function verDetalle(i){
+  const e=ENTF[i];if(!e)return;const emp=D.empresas[e.empresa];
+  q('mdetBox').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h3 style="margin:0 0 4px">Entrega ${esc(e.lote||'')}</h3><div class="ayuda">${fmt(e.fecha)} ${esc(e.hora)} · ${pillTipo(e)}</div></div><button class="btn s" style="width:auto;margin:0;padding:8px 12px" onclick="cerrarDetalle()">✕</button></div>
+    <div class="kv" style="margin-top:12px"><b>Trabajador</b><span><span class="lnk" onclick="cerrarDetalle();abrirPersona('${esc(e.dni)}')">${esc(e.nombre)}</span></span><b>DNI</b><span>${esc(e.dni)}</span>
+    <b>Razón social</b><span>${emp?esc(emp.razon)+' · CUIT '+esc(emp.cuit):'—'}</span><b>Puesto</b><span>${esc(e.puesto)}</span><b>Depósito</b><span>${esc(depTxt(e.deposito))}</span>
+    <b>Entregó</b><span>${esc(e.entregador)}</span><b>Capacitado en uso</b><span>${esc(e.capacitado||'—')}</span>${e.hash?`<b>Huella</b><span style="font-family:monospace;font-size:12px">${esc(e.hash.slice(0,16))}…</span>`:''}</div>
+    <table><tr><th>Código</th><th>EPP</th><th>Marca / Modelo</th><th>Certificación</th><th>Cant</th><th>Motivo</th></tr>${e.items.map(x=>`<tr><td>${esc(x.codigo)}</td><td>${esc(x.tipo)}</td><td>${esc(x.marca)}<br><span class="ayuda">${esc(x.modelo)}</span></td><td>${esc(x.cert)}</td><td>${x.cant}</td><td>${esc(x.motivo)}</td></tr>`).join('')}</table>
+    <label>Firma del trabajador</label><div class="firmaBox" id="mdetFirma">${e.firma?'<span class="ayuda">Cargando firma…</span>':'<span class="ayuda">Entrega histórica (Wiiprot): la firma está en la constancia de Wiiprot.</span>'}</div>
+    <button class="btn d" onclick="cerrarDetalle();abrirPersona('${esc(e.dni)}')">Ver ficha completa del trabajador</button>`;
+  q('mdet').style.display='flex';
+  if(!e.firma)return;
+  let img=firmasMem.get(e.firma);
+  if(!img){try{img=(await api({action:'firma',id:e.firma},true)).img;firmasMem.set(e.firma,img)}catch(err){q('mdetFirma').innerHTML='<span class="ayuda">'+esc(err.message)+'</span>';return}}
+  if(q('mdetFirma'))q('mdetFirma').innerHTML=`<img src="${img}" alt="Firma">`;
+}
+function cerrarDetalle(){q('mdet').style.display='none'}
+function exportarEntregas(){
+  if(!ENTF.length)return mostrarToast('No hay entregas para exportar','err');
+  const c=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const H=['Fecha','Hora','Lote','Tipo de entrega','Grupo','DNI','Trabajador','Razón social','CUIT','Depósito','Puesto','Código','EPP','Marca','Modelo','Certificación','Cantidad','Motivo','Entregó','Capacitado'];
+  const L=[H.map(c).join(';')];
+  ENTF.forEach(e=>{const em=D.empresas[e.empresa]||{};const t={GRU:'Grupal',IND:'Individual',HIS:'Histórico Wiiprot'}[tipoEnt(e)];
+    e.items.forEach(i=>L.push([fmt(e.fecha),e.hora,e.lote,t,e.grupo,e.dni,e.nombre,em.razon||'',em.cuit||'',depTxt(e.deposito),e.puesto,i.codigo,i.tipo,i.marca,i.modelo,i.cert,i.cant,i.motivo,e.entregador,e.capacitado].map(c).join(';')))});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download=`Entregas_EPP_${q('eDesde').value}_a_${q('eHasta').value}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')cerrarDetalle()});
+
 // ===================== LOG DE CAMBIOS (ADMIN) =====================
 let LOGD=[];
 async function abrirLog(){
