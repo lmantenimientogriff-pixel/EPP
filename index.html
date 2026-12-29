@@ -426,8 +426,9 @@ function artPorCodigo(tipeado,elegido,silencioso){
 // ===================== INICIO =====================
 async function cargar(){
   let local=null;try{local=JSON.parse(localStorage.getItem('eppInit2')||'null')}catch(e){}
+  if(local&&local.catalogo&&local.catalogo.length&&!local.catalogo[0].id)local=null;   // datos guardados de una versión anterior (sin ID de artículo): se descartan
   if(local){D=local;pintarInicio()}                       // abre al instante con lo último conocido
-  try{const j=await api({action:'init'},!!local);D=j;if(j.personas.length){try{localStorage.setItem('eppInit2',JSON.stringify(j))}catch(e){}}pintarInicio()}
+  try{let j=await api({action:'init'},!!local);if(j.catalogo.length&&!j.catalogo[0].id){await api({action:'refrescar'},true);j=await api({action:'init'},true)}D=j;if(j.personas.length){try{localStorage.setItem('eppInit2',JSON.stringify(j))}catch(e){}}pintarInicio()}
   catch(e){if(!local){mostrarToast('No se pudo conectar: '+e.message,'err');return}}
   api({action:'dashboard'},true).then(j=>panelData=j).catch(()=>{});   // precarga del panel
 }
